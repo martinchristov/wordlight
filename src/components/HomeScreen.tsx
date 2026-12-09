@@ -12,7 +12,6 @@ import { Dots, Pencil, Plus, Trash, UserIcon } from "./icons";
 import s from "./reader.module.css";
 
 const AUTH_MESSAGES: Record<string, string> = {
-  identity_already_exists: "That Google account already has a Wordlight library. Sign in with it instead.",
   email_exists: "That email already has an account. Sign in with it instead.",
   otp_expired: "That sign-in link has expired. Request a new one.",
 };
@@ -23,6 +22,7 @@ export default function HomeScreen() {
   const { ready, store, sessionVersion, saved, user, authEnabled, authError, toast } = useApp();
   const [texts, setTexts] = useState<TextSummary[] | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [googleExists, setGoogleExists] = useState(false);
 
   // Messages coming back from /auth/callback.
   useEffect(() => {
@@ -37,7 +37,13 @@ export default function HomeScreen() {
     const detail = params.get("auth_detail") || hash.get("error_description");
     const ok = params.get("signed_in");
     if (!err && !ok) return;
-    if (err) {
+    if (err === "identity_already_exists") {
+      // Offer to sign in to the account that owns this Google identity. The URL is
+      // cleared below, so this runs once per redirect.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setGoogleExists(true);
+      setAccountOpen(true);
+    } else if (err) {
       console.warn("[wordlight] sign-in failed:", err, detail);
       toast(AUTH_MESSAGES[err] ?? `Sign-in didn’t complete${detail ? `: ${detail}` : "."}`);
     } else toast("You’re signed in. Your library is synced.");
@@ -161,7 +167,15 @@ export default function HomeScreen() {
         )}
       </main>
 
-      {accountOpen && <AccountSheet onClose={() => setAccountOpen(false)} />}
+      {accountOpen && (
+        <AccountSheet
+          googleExists={googleExists}
+          onClose={() => {
+            setAccountOpen(false);
+            setGoogleExists(false);
+          }}
+        />
+      )}
     </div>
   );
 }

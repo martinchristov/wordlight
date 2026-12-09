@@ -11,6 +11,7 @@ type Status =
   | { kind: "busy" }
   | { kind: "sent"; email: string }
   | { kind: "exists"; email: string }
+  | { kind: "googleExists" }
   | { kind: "error"; message: string };
 
 function callbackUrl() {
@@ -25,10 +26,17 @@ function callbackUrl() {
  * or Google account is already registered, the user signs in to that account
  * instead, and texts made as a guest on this device stay with the guest.
  */
-export default function AccountSheet({ onClose }: { onClose: () => void }) {
+export default function AccountSheet({
+  onClose,
+  googleExists = false,
+}: {
+  onClose: () => void;
+  /** Linking Google to this guest failed because that Google account already has a library. */
+  googleExists?: boolean;
+}) {
   const { user, signOut } = useApp();
   const [email, setEmail] = useState("");
-  const [status, setStatus] = useState<Status>({ kind: "idle" });
+  const [status, setStatus] = useState<Status>(googleExists ? { kind: "googleExists" } : { kind: "idle" });
   const dialog = useRef<HTMLDivElement>(null);
   const sb = getSupabase();
   const guest = !!user?.isAnonymous;
@@ -183,6 +191,17 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
                 </p>
                 <button type="button" className={s.btn} onClick={() => sendLink(status.email)}>
                   Send sign-in link
+                </button>
+              </div>
+            )}
+            {status.kind === "googleExists" && (
+              <div className={s.notice} role="alert">
+                <p>
+                  That Google account already has a Wordlight library. Sign in to it? Texts you added as a guest
+                  on this device won’t move over.
+                </p>
+                <button type="button" className={s.btn} onClick={googleSignInInstead}>
+                  Sign in with Google
                 </button>
               </div>
             )}
