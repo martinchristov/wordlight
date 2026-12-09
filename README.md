@@ -1,36 +1,67 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Wordlight
 
-## Getting Started
+Paste a text, tap any word or phrase, and get an AI explanation of it **in context**.
+Mobile-first Next.js app, ported from the design canvas prototype.
 
-First, run the development server:
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # then add your OPENAI_API_KEY
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Without `OPENAI_API_KEY` it runs in **demo mode**: the Spanish sample text has
+hand-written answers, other words show placeholders. Useful for UI work.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+To test on your phone: `npm run dev -- -H 0.0.0.0`, then open `http://<your-mac-ip>:3000`
+on the same Wi-Fi.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## How it fits together
 
-## Learn More
+```
+src/
+  app/
+    page.tsx                 → <ReaderApp/>
+    api/lookup/route.ts      POST {mode: brief|detail, term, sentence, study, native}
+    api/sentence/route.ts    POST {sentence, study, native}  → full-sentence translation
+    api/phrases/route.ts     POST {text, study}              → multi-word expressions in the text
+  components/
+    ReaderApp.tsx            state + data loading + sheet content
+    Header.tsx               title row + language pair
+    InputScreen.tsx          paste / record▾ / sample / start
+    ReadingView.tsx          text split into tappable words
+    WordSheet.tsx            draggable bottom sheet (closed / peek / full)
+    reader.module.css        all UI styles (tokens in app/globals.css)
+  lib/
+    tokenize.ts              word splitting, sentence context, phrase matching
+    api.ts                   client fetch wrappers + in-memory cache
+    types.ts                 Brief / Detail shapes shared by client and server
+    server/prompts.ts        JSON Schemas + system prompts  ← tune quality here
+    server/openai.ts         one Responses API call with strict Structured Outputs
+    server/guard.ts          validation, per-IP rate limit, LRU cache
+    server/mock.ts           demo answers when no API key
+```
 
-To learn more about Next.js, take a look at the following resources:
+### The AI flow
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. **Start reading** → `/api/phrases` finds idioms and fixed expressions once, so tapping
+   one word can offer "Part of a phrase: …".
+2. **Tap a word** → `/api/lookup` `brief` (fast model) and `detail` (richer model) start together.
+   The peek card shows the brief answer; the detail answer is usually ready by the time
+   the sheet is pulled up.
+3. **Translate sentence** → `/api/sentence`, on demand.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Every call sends the **sentence** with the selection, so the model picks the meaning
+used in that context. Answers are cached on the server (per term + sentence + language pair)
+and on the client.
 
-## Deploy on Vercel
+The API key stays on the server; the browser only talks to `/api/*`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Not done yet (phase 2)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Record / upload audio → speech-to-text (UI is in place, actions show a notice)
+- Better text-to-speech (now: the browser's built-in voices)
+- Accounts and a database for saved words and texts (now: `localStorage`)
+- Shared cache/rate limit (Redis or DB) when deployed on more than one instance
+- Word splitting for Chinese/Japanese/Thai; Arabic clitics
