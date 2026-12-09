@@ -10,6 +10,7 @@ import {
   lang,
   rateLimited,
   readJson,
+  requireSession,
   str,
   tooMany,
 } from "@/lib/server/guard";
@@ -22,6 +23,8 @@ import {
  */
 export async function POST(req: Request) {
   if (rateLimited(req)) return tooMany();
+  const denied = await requireSession();
+  if (denied) return denied;
   try {
     const body = await readJson(req);
     const text = str(body.text, "text", 12000);
@@ -32,7 +35,7 @@ export async function POST(req: Request) {
     }
 
     const key = `phrases|${study}|${norm(text)}`;
-    const cached = cacheGet<PhraseList>(key);
+    const cached = await cacheGet<PhraseList>(key);
     if (cached) return Response.json({ data: cached, source: "cache" });
 
     const data = await structured<PhraseList>({
@@ -50,7 +53,7 @@ export async function POST(req: Request) {
       const n = norm(p);
       return n.includes(" ") && haystack.includes(n);
     });
-    cacheSet(key, data);
+    await cacheSet(key, data);
     return Response.json({ data, source: "ai" });
   } catch (err) {
     return errorResponse(err);

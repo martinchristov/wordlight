@@ -17,18 +17,61 @@ hand-written answers, other words show placeholders. Useful for UI work.
 To test on your phone: `npm run dev -- -H 0.0.0.0`, then open `http://<your-mac-ip>:3000`
 on the same Wi-Fi.
 
+## Database and login (Supabase)
+
+Without Supabase settings the app runs in **local mode**: texts and saved words live in the
+browser and there is no login. With them, every visitor gets a **guest account** straight away
+(Supabase anonymous sign-in), so their library is stored in Postgres from the first minute.
+Signing in with email or Google later **upgrades the same account**, so nothing is lost.
+
+One-time setup:
+
+1. **Create the project.** In Vercel: Project → Storage / Integrations → Supabase. This creates
+   a Supabase project and adds the env vars to Vercel. (Or create it at supabase.com and copy
+   the values from Project Settings → API keys.) Put the same values in `.env.local`.
+2. **Create the tables.** Supabase → SQL Editor → paste and run
+   `supabase/migrations/20261209120000_init.sql`. (With the Supabase CLI: `supabase db push`.)
+3. **Auth settings** (Supabase → Authentication):
+   - Sign In / Providers → **Allow anonymous sign-ins**: on.
+   - Sign In / Providers → **Allow manual linking**: on (lets a guest attach Google).
+   - Providers → **Google**: on, with a Client ID/secret from Google Cloud Console
+     (OAuth client, type "Web", authorised redirect URI = the callback URL Supabase shows).
+   - URL Configuration → **Site URL**: your production URL. **Redirect URLs**: add
+     `http://localhost:3000/auth/callback`, `https://*-<your-vercel-team>.vercel.app/auth/callback`
+     and `https://<your-domain>/auth/callback`.
+4. Recommended before launch: turn on **CAPTCHA** (Cloudflare Turnstile) for sign-ins, since
+   anyone can create a guest account, and set up custom SMTP for sign-in emails.
+
+What's where:
+
+- `supabase/migrations/…_init.sql`: tables `texts`, `saved_words` (both with row-level
+  security: users only ever see their own rows) and `lookup_cache` (server-only).
+- `src/lib/store/`: one `Store` interface, two implementations: `supabase.ts` (browser →
+  Postgres, protected by RLS) and `local.ts` (localStorage).
+- `src/components/AppProvider.tsx`: session bootstrap (guest sign-in), store choice, saved
+  words, toasts.
+- `src/components/AccountSheet.tsx`: email link / Google, upgrade from guest, sign out.
+- `src/app/auth/callback/route.ts`: where email links and Google sign-in land.
+- `src/proxy.ts`: refreshes the session cookie on each request.
+- API routes reject requests without a session (guest sessions count) once Supabase is on,
+  and share AI answers through `lookup_cache`.
+
 ## How it fits together
 
 ```
 src/
   app/
-    page.tsx                 → <ReaderApp/>
+    page.tsx                 → home: tiles of the user's texts
+    new/page.tsx             → paste / record / sample, then saves the text
+    t/[id]/page.tsx          → reader for one text
     api/lookup/route.ts      POST {mode: brief|detail, term, sentence, study, native}
     api/sentence/route.ts    POST {sentence, study, native}  → full-sentence translation
     api/phrases/route.ts     POST {text, study}              → multi-word expressions in the text
   components/
-    ReaderApp.tsx            state + data loading + sheet content
-    Header.tsx               title row + language pair
+    HomeScreen.tsx           text tiles, delete, guest sign-in banner
+    NewTextScreen.tsx        creates a text, then opens it
+    ReaderScreen.tsx         loads a text; reading view + word sheet + AI calls
+    Header.tsx               title row + optional language pair
     InputScreen.tsx          paste / record▾ / sample / start
     ReadingView.tsx          text split into tappable words
     WordSheet.tsx            draggable bottom sheet (closed / peek / full)
@@ -62,6 +105,6 @@ The API key stays on the server; the browser only talks to `/api/*`.
 
 - Record / upload audio → speech-to-text (UI is in place, actions show a notice)
 - Better text-to-speech (now: the browser's built-in voices)
-- Accounts and a database for saved words and texts (now: `localStorage`)
-- Shared cache/rate limit (Redis or DB) when deployed on more than one instance
+- A screen for saved words (and review / spaced repetition)
+- Shared rate limit (Upstash Redis) across Vercel instances; the AI cache is already shared
 - Word splitting for Chinese/Japanese/Thai; Arabic clitics

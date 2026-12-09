@@ -1,5 +1,10 @@
-import ReaderApp from "@/components/ReaderApp";
+import { Suspense } from "react";
+import HomeScreen from "@/components/HomeScreen";
 
 export default function Page() {
-  return <ReaderApp />;
+  return (
+    <Suspense>
+      <HomeScreen />
+    </Suspense>
+  );
 }

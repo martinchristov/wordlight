@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { MAX_TEXT_CHARS } from "@/lib/store/types";
 import s from "./reader.module.css";
 import { ChevronDown, Clipboard, Mic, Upload } from "./icons";
 
@@ -10,11 +11,13 @@ interface Props {
   onText: (t: string) => void;
   onSample: () => void;
   onStart: () => void;
+  /** True while the text is being saved. */
+  busy?: boolean;
   /** Phase 2: recording and audio upload. For now the UI is in place and reports that. */
   onAudio: (kind: "record" | "upload", file?: File) => void;
 }
 
-export default function InputScreen({ text, study, onText, onSample, onStart, onAudio }: Props) {
+export default function InputScreen({ text, study, onText, onSample, onStart, busy, onAudio }: Props) {
   const [msg, setMsg] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -65,6 +68,7 @@ export default function InputScreen({ text, study, onText, onSample, onStart, on
           setMsg("");
         }}
         placeholder="Paste a page, a paragraph, a message…"
+        maxLength={MAX_TEXT_CHARS}
       />
 
       <div className={s.toolRow}>
@@ -133,8 +137,8 @@ export default function InputScreen({ text, study, onText, onSample, onStart, on
         </p>
       )}
 
-      <button type="button" className={s.primary} disabled={empty} onClick={onStart}>
-        Start reading
+      <button type="button" className={s.primary} disabled={empty || busy} onClick={onStart}>
+        {busy ? "Saving…" : "Start reading"}
       </button>
     </main>
   );

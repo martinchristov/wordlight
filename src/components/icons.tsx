@@ -44,3 +44,16 @@ export const Speaker = (p: P) => (
 );
 export const Close = (p: P) => <Svg strokeWidth={2.2} {...p}><path d="M6 6l12 12" /><path d="M18 6L6 18" /></Svg>;
 export const ArrowRight = (p: P) => <Svg {...p}><path d="M5 12h14" /><path d="M13 6l6 6-6 6" /></Svg>;
+export const Plus = (p: P) => <Svg {...p}><path d="M12 5v14" /><path d="M5 12h14" /></Svg>;
+export const UserIcon = (p: P) => (
+  <Svg {...p}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></Svg>
+);
+export const Dots = (p: P) => (
+  <Svg {...p}><circle cx="5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="19" cy="12" r="1.4" /></Svg>
+);
+export const Trash = (p: P) => (
+  <Svg {...p}><path d="M4 7h16" /><path d="M10 11v6" /><path d="M14 11v6" /><path d="M6 7l1 13h10l1-13" /><path d="M9 7V4h6v3" /></Svg>
+);
+export const Mail = (p: P) => (
+  <Svg {...p}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></Svg>
+);

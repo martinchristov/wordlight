@@ -17,6 +17,7 @@ import {
   lang,
   rateLimited,
   readJson,
+  requireSession,
   str,
   tooMany,
 } from "@/lib/server/guard";
@@ -28,6 +29,8 @@ import {
  */
 export async function POST(req: Request) {
   if (rateLimited(req)) return tooMany();
+  const denied = await requireSession();
+  if (denied) return denied;
   try {
     const body = await readJson(req);
     const mode = body.mode;
@@ -43,8 +46,8 @@ export async function POST(req: Request) {
     }
 
     // Context matters (same word, different sense), so the sentence is part of the key.
-    const key = `${mode}|${study}|${native}|${norm(term)}|${norm(sentence)}`;
-    const cached = cacheGet<Brief | Detail>(key);
+    const key = `v2|${mode}|${study}|${native}|${norm(term)}|${norm(sentence)}`;
+    const cached = await cacheGet<Brief | Detail>(key);
     if (cached) return Response.json({ data: cached, source: "cache" });
 
     const input = lookupInput(term, sentence);
@@ -69,7 +72,7 @@ export async function POST(req: Request) {
             cacheKey: `detail-${study}-${native}`,
           });
 
-    cacheSet(key, data);
+    await cacheSet(key, data);
     return Response.json({ data, source: "ai" });
   } catch (err) {
     return errorResponse(err);

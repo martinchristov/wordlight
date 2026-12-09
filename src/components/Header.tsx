@@ -1,47 +1,69 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { LANGUAGES } from "@/lib/languages";
 import s from "./reader.module.css";
 import { Bookmark, ChevronDown, ChevronLeft, Swap } from "./icons";
 
 interface Props {
-  reading: boolean;
-  wordCount: number;
+  title: string;
+  subtitle?: string;
   savedCount: number;
-  study: string;
-  native: string;
-  onStudy: (code: string) => void;
-  onNative: (code: string) => void;
-  onSwap: () => void;
-  onBack: () => void;
+  /** Shows a back button when set. */
+  onBack?: () => void;
+  backLabel?: string;
+  /** Extra control at the right end of the title row (e.g. the account button). */
+  right?: ReactNode;
+  /** Language pair row; omitted on screens that don't need it. */
+  langs?: {
+    study: string;
+    native: string;
+    onChange: (study: string, native: string) => void;
+  };
 }
 
 export default function Header(p: Props) {
   return (
     <header className={s.header}>
       <div className={s.titleRow}>
-        {p.reading && (
-          <button type="button" className={s.back} aria-label="Edit text" onClick={p.onBack}>
+        {p.onBack && (
+          <button type="button" className={s.back} aria-label={p.backLabel ?? "Back"} onClick={p.onBack}>
             <ChevronLeft size={22} />
           </button>
         )}
         <div className={s.titleText}>
-          <span className={s.title}>{p.reading ? "Reading" : "New text"}</span>
-          {p.reading && <span className={s.subtitle}>{p.wordCount} words · tap any word</span>}
+          <h1 className={s.title}>{p.title}</h1>
+          {p.subtitle && <span className={s.subtitle}>{p.subtitle}</span>}
         </div>
-        <button type="button" className={s.pill} aria-label={`${p.savedCount} saved words`}>
+        <span className={s.pill} aria-label={`${p.savedCount} saved words`}>
           <Bookmark size={16} />
-          <span>{p.savedCount} saved</span>
-        </button>
+          <span aria-hidden="true">{p.savedCount}</span>
+        </span>
+        {p.right}
       </div>
 
-      <div className={s.langRow}>
-        <LangSelect label="Studying" value={p.study} onChange={p.onStudy} />
-        <button type="button" className={s.circleBtn} aria-label="Swap languages" onClick={p.onSwap}>
-          <Swap />
-        </button>
-        <LangSelect label="Your language" value={p.native} onChange={p.onNative} />
-      </div>
+      {p.langs && (
+        <div className={s.langRow}>
+          <LangSelect
+            label="Studying"
+            value={p.langs.study}
+            onChange={(v) => p.langs!.onChange(v, p.langs!.native)}
+          />
+          <button
+            type="button"
+            className={s.circleBtn}
+            aria-label="Swap languages"
+            onClick={() => p.langs!.onChange(p.langs!.native, p.langs!.study)}
+          >
+            <Swap />
+          </button>
+          <LangSelect
+            label="Your language"
+            value={p.langs.native}
+            onChange={(v) => p.langs!.onChange(p.langs!.study, v)}
+          />
+        </div>
+      )}
     </header>
   );
 }

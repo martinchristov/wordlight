@@ -18,7 +18,7 @@ export const BRIEF_SCHEMA = {
     pronunciation: str("IPA of the selection as written, without slashes. Empty string if not confident."),
     translation: str("The best short translation for THIS context, in the learner's language. 1–5 words."),
     gloss: str(
-      "One short sentence in the learner's language explaining the meaning here. For inflected forms name the form, e.g. 'Preterite, 1st person singular: \"I arrived\".' If the selection is only part of a fixed expression, say which expression.",
+      "One short sentence in the learner's language explaining the meaning here. For inflected forms name the form, e.g. 'Preterite, 1st person singular: \"I arrived\".' If the selection is only part of a fixed expression, say which expression. If a verb here is followed by a preposition it typically governs (e.g. 'conducir a', 'pensar en', 'depender de'), mention the construction briefly.",
     ),
   },
 } as const;
@@ -26,7 +26,7 @@ export const BRIEF_SCHEMA = {
 export const DETAIL_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["senses", "examples", "forms", "usageNote", "related"],
+  required: ["senses", "patterns", "examples", "forms", "usageNote", "related"],
   properties: {
     senses: {
       type: "array",
@@ -38,6 +38,28 @@ export const DETAIL_SCHEMA = {
         properties: {
           meaning: str("The meaning, in the learner's language."),
           note: str("Optional short register/region/grammar note; empty string if none."),
+        },
+      },
+    },
+    patterns: {
+      type: "array",
+      description:
+        "0–4 common constructions built around the lemma: the prepositions it governs (e.g. 'conducir a + noun/infinitive', 'pensar en', 'depender de'), typical complements (+ infinitive, + que + subjunctive) or pronominal use (e.g. 'conducirse'). Most frequent first. Empty when the word has no characteristic construction.",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["pattern", "meaning", "example", "exampleTranslation", "inSentence"],
+        properties: {
+          pattern: str(
+            "The construction in the studied language, lemma plus its preposition/complement slot, e.g. 'conducir a + sustantivo', 'acabar de + infinitivo'.",
+          ),
+          meaning: str("What the construction means, in the learner's language."),
+          example: str("A short natural example (under 10 words) in the studied language."),
+          exampleTranslation: str("Translation of the example in the learner's language."),
+          inSentence: {
+            type: "boolean",
+            description: "True only if the learner's sentence uses exactly this construction.",
+          },
         },
       },
     },
@@ -125,6 +147,7 @@ export function detailInstructions(study: string, native: string): string {
     `Explanations and translations in ${languageName(native)}; examples, forms and related terms in ${languageName(study)}.`,
     "Examples must be short (under 12 words), natural, and different from the learner's sentence.",
     "Only list forms you are certain are correct. Prefer fewer, accurate items over many.",
+    "For verbs (and adjectives/nouns that govern a preposition), always fill patterns with the constructions a learner must know, especially which preposition follows and how it changes the meaning. If the sentence uses a construction, list it first and mark inSentence true. If the sentence uses a less usual preposition, still list the most common one and contrast them in usageNote when useful.",
     DATA_RULE,
   ].join("\n");
 }

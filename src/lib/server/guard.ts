@@ -1,27 +1,63 @@
 import "server-only";
 import { isSupportedLanguage } from "@/lib/languages";
+import { supabaseEnabled } from "@/lib/supabase/config";
+import { currentUserId, supabaseAdmin } from "@/lib/supabase/server";
 
-// ---- Tiny in-memory LRU cache -------------------------------------------------
-// Per server instance only. Swap for Redis/Upstash or a DB table when deployed
-// on more than one instance; the get/set shape stays the same.
+// ---- Cache for AI answers -------------------------------------------------------
+// Two layers: a small in-memory LRU per server instance, and the shared
+// `lookup_cache` table in Supabase (when SUPABASE_SECRET_KEY is set), so an answer
+// is paid for once across all instances and users.
 
-const MAX_ENTRIES = 5000;
-const store = new Map<string, unknown>();
+const MAX_ENTRIES = 2000;
+const memory = new Map<string, unknown>();
 
-export function cacheGet<T>(key: string): T | undefined {
-  if (!store.has(key)) return undefined;
-  const v = store.get(key) as T;
-  store.delete(key);
-  store.set(key, v); // mark as recently used
+function memGet<T>(key: string): T | undefined {
+  if (!memory.has(key)) return undefined;
+  const v = memory.get(key) as T;
+  memory.delete(key);
+  memory.set(key, v); // mark as recently used
   return v;
 }
 
-export function cacheSet(key: string, value: unknown): void {
-  store.set(key, value);
-  if (store.size > MAX_ENTRIES) {
-    const oldest = store.keys().next().value;
-    if (oldest !== undefined) store.delete(oldest);
+function memSet(key: string, value: unknown) {
+  memory.set(key, value);
+  if (memory.size > MAX_ENTRIES) {
+    const oldest = memory.keys().next().value;
+    if (oldest !== undefined) memory.delete(oldest);
   }
+}
+
+export async function cacheGet<T>(key: string): Promise<T | undefined> {
+  const hit = memGet<T>(key);
+  if (hit !== undefined) return hit;
+  const db = supabaseAdmin();
+  if (!db) return undefined;
+  const { data, error } = await db.from("lookup_cache").select("data").eq("key", key).maybeSingle();
+  if (error) {
+    console.warn("[wordlight] cache read failed:", error.message);
+    return undefined;
+  }
+  if (!data) return undefined;
+  memSet(key, data.data);
+  return data.data as T;
+}
+
+export async function cacheSet(key: string, value: unknown): Promise<void> {
+  memSet(key, value);
+  const db = supabaseAdmin();
+  if (!db) return;
+  const { error } = await db.from("lookup_cache").upsert({ key, data: value });
+  if (error) console.warn("[wordlight] cache write failed:", error.message);
+}
+
+// ---- Session check ------------------------------------------------------------------
+// With Supabase configured, the AI routes only answer requests from a session
+// (guest sessions count), so the OpenAI key can't be used by anyone with the URL.
+
+export async function requireSession(): Promise<Response | null> {
+  if (!supabaseEnabled) return null;
+  const userId = await currentUserId();
+  return userId ? null : Response.json({ error: "Session expired. Reload the page." }, { status: 401 });
 }
 
 // ---- Naive per-IP rate limit ---------------------------------------------------

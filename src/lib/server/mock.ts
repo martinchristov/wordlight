@@ -26,6 +26,7 @@ function E(
     brief: { lemma, partOfSpeech, pronunciation, translation, gloss },
     detail: {
       senses: senses.map((meaning) => ({ meaning, note: "" })),
+      patterns: [],
       examples: examples.map(([text, translation]) => ({ text, translation })),
       forms,
       usageNote,
@@ -123,7 +124,7 @@ function placeholder(term: string): Entry {
       translation: "[AI translation]",
       gloss: "Demo mode: add OPENAI_API_KEY to .env.local for real results.",
     },
-    detail: { senses: [], examples: [], forms: [], usageNote: "", related: [] },
+    detail: { senses: [], patterns: [], examples: [], forms: [], usageNote: "", related: [] },
   };
 }
 

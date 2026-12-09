@@ -1,0 +1,204 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import type { TextSummary } from "@/lib/store/types";
+import Header from "./Header";
+import AccountSheet from "./AccountSheet";
+import { useApp } from "./AppProvider";
+import { Dots, Plus, Trash, UserIcon } from "./icons";
+import s from "./reader.module.css";
+
+const AUTH_MESSAGES: Record<string, string> = {
+  identity_already_exists: "That Google account already has a Wordlight library. Sign in with it instead.",
+  email_exists: "That email already has an account. Sign in with it instead.",
+  otp_expired: "That sign-in link has expired. Request a new one.",
+};
+
+export default function HomeScreen() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const { ready, store, sessionVersion, saved, user, authEnabled, toast } = useApp();
+  const [texts, setTexts] = useState<TextSummary[] | null>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
+
+  // Messages coming back from /auth/callback.
+  useEffect(() => {
+    const err = params.get("auth_error");
+    const ok = params.get("signed_in");
+    if (!err && !ok) return;
+    if (err) toast(AUTH_MESSAGES[err] ?? "Sign-in didn’t complete. Please try again.");
+    else toast("You’re signed in. Your library is synced.");
+    router.replace("/");
+  }, [params, router, toast]);
+
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    store
+      .listTexts()
+      .then((list) => !cancelled && setTexts(list))
+      .catch((err) => {
+        if (cancelled) return;
+        setTexts([]);
+        toast(err instanceof Error ? `Couldn’t load your texts: ${err.message}` : "Couldn’t load your texts.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, store, sessionVersion, toast]);
+
+  async function remove(t: TextSummary) {
+    if (!window.confirm(`Delete “${t.title}”? Saved words from it stay in your list.`)) return;
+    const before = texts;
+    setTexts((list) => list?.filter((x) => x.id !== t.id) ?? null);
+    try {
+      await store.deleteText(t.id);
+    } catch {
+      setTexts(before);
+      toast("Couldn’t delete the text.");
+    }
+  }
+
+  const guest = authEnabled && user?.isAnonymous;
+
+  return (
+    <div className={s.app}>
+      <Header
+        title="Your texts"
+        subtitle={texts && texts.length > 0 ? `${texts.length} ${texts.length === 1 ? "text" : "texts"}` : undefined}
+        savedCount={Object.keys(saved).length}
+        right={
+          authEnabled ? (
+            <button
+              type="button"
+              className={`${s.circleBtn} ${s.accountBtn}`}
+              aria-label={guest ? "Sign in" : "Account"}
+              onClick={() => setAccountOpen(true)}
+            >
+              <UserIcon size={20} />
+              {!guest && <span className={s.accountDot} aria-hidden="true" />}
+            </button>
+          ) : null
+        }
+      />
+
+      <main className={s.home}>
+        <Link href="/new" className={s.newTile}>
+          <span className={s.newIcon}>
+            <Plus size={22} />
+          </span>
+          <span>
+            <strong>New text</strong>
+            <small>Paste, record or upload</small>
+          </span>
+        </Link>
+
+        {guest && texts && texts.length > 0 && (
+          <button type="button" className={s.guestBanner} onClick={() => setAccountOpen(true)}>
+            <span>
+              <strong>Keep your library safe</strong>
+              Sign in to sync texts and saved words across devices.
+            </span>
+            <span className={s.guestCta}>Sign in</span>
+          </button>
+        )}
+
+        {texts === null ? (
+          <div className={s.grid} aria-label="Loading your texts">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className={`${s.tile} ${s.tileSkeleton}`} />
+            ))}
+          </div>
+        ) : texts.length === 0 ? (
+          <div className={s.empty}>
+            <p>
+              <strong>Your texts will appear here.</strong>
+              Add an article, a message or a page you want to read, then tap any word to understand it.
+            </p>
+          </div>
+        ) : (
+          <ul className={s.grid}>
+            {texts.map((t) => (
+              <TextTile key={t.id} t={t} onDelete={() => remove(t)} />
+            ))}
+          </ul>
+        )}
+      </main>
+
+      {accountOpen && <AccountSheet onClose={() => setAccountOpen(false)} />}
+    </div>
+  );
+}
+
+function TextTile({ t, onDelete }: { t: TextSummary; onDelete: () => void }) {
+  const [menu, setMenu] = useState(false);
+  const ref = useRef<HTMLLIElement>(null);
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setMenu(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [menu]);
+
+  return (
+    <li className={s.tile} ref={ref}>
+      <Link href={`/t/${t.id}`} className={s.tileLink}>
+        <span className={s.tileLangs}>
+          {t.study.toUpperCase()} → {t.native.toUpperCase()}
+        </span>
+        <span className={s.tileTitle} lang={t.study} dir="auto">
+          {t.title}
+        </span>
+        <span className={s.tileExcerpt} lang={t.study} dir="auto">
+          {t.excerpt}
+        </span>
+        <span className={s.tileMeta}>
+          {t.wordCount} words · {relativeTime(t.lastOpenedAt)}
+        </span>
+      </Link>
+      <button
+        type="button"
+        className={s.tileMenuBtn}
+        aria-label={`Options for ${t.title}`}
+        aria-haspopup="menu"
+        aria-expanded={menu}
+        onClick={() => setMenu((m) => !m)}
+      >
+        <Dots size={18} />
+      </button>
+      {menu && (
+        <div className={s.tileMenu} role="menu">
+          <button
+            type="button"
+            role="menuitem"
+            className={s.menuItem}
+            onClick={() => {
+              setMenu(false);
+              onDelete();
+            }}
+          >
+            <Trash size={18} />
+            Delete
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function relativeTime(iso: string): string {
+  const then = new Date(iso);
+  const days = Math.floor((Date.now() - then.getTime()) / 86_400_000);
+  if (days < 1) return "today";
+  if (days < 2) return "yesterday";
+  if (days < 7) return `${days} days ago`;
+  return then.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
