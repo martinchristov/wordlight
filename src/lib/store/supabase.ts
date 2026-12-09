@@ -1,7 +1,7 @@
 "use client";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { NewText, SavedWord, Store, TextDoc, TextSummary } from "./types";
+import type { NewText, SavedWord, Store, TextDoc, TextPatch, TextSummary } from "./types";
 import { countWords, deriveTitle } from "./text-meta";
 
 // Supabase store: talks to Postgres directly from the browser. Row-level security
@@ -89,8 +89,11 @@ export function supabaseStore(sb: SupabaseClient): Store {
       return { ...toSummary(row), body: row.body ?? body } as TextDoc;
     },
 
-    async updateText(id, patch) {
-      check(await sb.from("texts").update(patch).eq("id", id));
+    async updateText(id, patch: TextPatch) {
+      // excerpt is a generated column, so only body and word_count need setting.
+      const row: Record<string, unknown> = { ...patch };
+      if (patch.body !== undefined) row.word_count = countWords(patch.body);
+      check(await sb.from("texts").update(row).eq("id", id));
     },
 
     async touchText(id) {

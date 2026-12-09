@@ -57,3 +57,6 @@ export const Trash = (p: P) => (
 export const Mail = (p: P) => (
   <Svg {...p}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></Svg>
 );
+export const Pencil = (p: P) => (
+  <Svg {...p}><path d="M4 20h4L19 9l-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></Svg>
+);

@@ -16,7 +16,10 @@ export async function GET(request: NextRequest) {
 
   const errorCode = url.searchParams.get("error_code") || url.searchParams.get("error");
   if (errorCode) {
+    const detail = url.searchParams.get("error_description");
+    console.warn("[wordlight] sign-in returned an error:", errorCode, detail);
     home.searchParams.set("auth_error", errorCode);
+    if (detail) home.searchParams.set("auth_detail", detail.slice(0, 300));
     return NextResponse.redirect(home);
   }
 
@@ -33,8 +36,14 @@ export async function GET(request: NextRequest) {
       ? await supabase.auth.verifyOtp({ token_hash: tokenHash, type })
       : { error: null };
 
-  if (error) home.searchParams.set("auth_error", error.code ?? "sign_in_failed");
-  else home.searchParams.set("signed_in", "1");
+  if (error) {
+    console.warn("[wordlight] could not complete sign-in:", error.code, error.message);
+    home.searchParams.set("auth_error", error.code ?? "sign_in_failed");
+    home.searchParams.set("auth_detail", error.message.slice(0, 300));
+  } else if (!code && !tokenHash) {
+    home.searchParams.set("auth_error", "no_code");
+    home.searchParams.set("auth_detail", "The sign-in provider sent no code back.");
+  } else home.searchParams.set("signed_in", "1");
   return NextResponse.redirect(home);
 }
 

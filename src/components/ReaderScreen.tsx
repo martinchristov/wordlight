@@ -23,7 +23,7 @@ import Header from "./Header";
 import ReadingView from "./ReadingView";
 import WordSheet, { type SheetMode } from "./WordSheet";
 import { useApp } from "./AppProvider";
-import { ArrowRight, Bookmark, ChevronLeft, ChevronRight, Close, Speaker } from "./icons";
+import { ArrowRight, Bookmark, Pencil, ChevronLeft, ChevronRight, Close, Speaker } from "./icons";
 import s from "./reader.module.css";
 
 type Load<T> =
@@ -81,7 +81,14 @@ export default function ReaderScreen({ id }: { id: string }) {
     );
   }
 
-  return <Reader key={doc.id} doc={doc} />;
+  // Re-key on content so an edited text starts with a clean selection.
+  return <Reader key={`${doc.id}:${hash(doc.body)}`} doc={doc} />;
+}
+
+function hash(str: string): number {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) h = (Math.imul(31, h) + str.charCodeAt(i)) | 0;
+  return h;
 }
 
 function Reader({ doc }: { doc: TextDoc }) {
@@ -244,6 +251,16 @@ function Reader({ doc }: { doc: TextDoc }) {
         savedCount={Object.keys(saved).length}
         onBack={() => router.push("/")}
         backLabel="Back to your texts"
+        right={
+          <button
+            type="button"
+            className={`${s.circleBtn} ${s.accountBtn}`}
+            aria-label="Edit text"
+            onClick={() => router.push(`/t/${doc.id}/edit`)}
+          >
+            <Pencil size={18} />
+          </button>
+        }
         langs={{ study, native, onChange: changeLanguages }}
       />
 

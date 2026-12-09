@@ -76,7 +76,15 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
     // Guests: link Google to the current account. Errors (e.g. that Google account
     // already has a library) come back through /auth/callback.
     const { error } = guest ? await sb.auth.linkIdentity(opts) : await sb.auth.signInWithOAuth(opts);
-    if (error) setStatus({ kind: "error", message: error.message });
+    if (error) {
+      console.warn("[wordlight] Google sign-in could not start:", error.message);
+      setStatus({
+        kind: "error",
+        message: /manual linking/i.test(error.message)
+          ? "Google can’t be linked yet: turn on “Allow manual linking” in Supabase → Authentication → Sign In / Providers."
+          : error.message,
+      });
+    }
   }
 
   async function googleSignInInstead() {

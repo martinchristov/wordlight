@@ -6,8 +6,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import type { TextSummary } from "@/lib/store/types";
 import Header from "./Header";
 import AccountSheet from "./AccountSheet";
+import { supabaseEnabled } from "@/lib/supabase/config";
 import { useApp } from "./AppProvider";
-import { Dots, Plus, Trash, UserIcon } from "./icons";
+import { Dots, Pencil, Plus, Trash, UserIcon } from "./icons";
 import s from "./reader.module.css";
 
 const AUTH_MESSAGES: Record<string, string> = {
@@ -19,17 +20,27 @@ const AUTH_MESSAGES: Record<string, string> = {
 export default function HomeScreen() {
   const router = useRouter();
   const params = useSearchParams();
-  const { ready, store, sessionVersion, saved, user, authEnabled, toast } = useApp();
+  const { ready, store, sessionVersion, saved, user, authEnabled, authError, toast } = useApp();
   const [texts, setTexts] = useState<TextSummary[] | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
 
   // Messages coming back from /auth/callback.
   useEffect(() => {
-    const err = params.get("auth_error");
+    // If Supabase couldn't use our /auth/callback address (not in its Redirect URLs
+    // list) it falls back to the Site URL, landing here with the code or an error.
+    if (params.get("code")) {
+      window.location.replace(`/auth/callback${window.location.search}`);
+      return;
+    }
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    const err = params.get("auth_error") || hash.get("error_code") || hash.get("error");
+    const detail = params.get("auth_detail") || hash.get("error_description");
     const ok = params.get("signed_in");
     if (!err && !ok) return;
-    if (err) toast(AUTH_MESSAGES[err] ?? "Sign-in didn’t complete. Please try again.");
-    else toast("You’re signed in. Your library is synced.");
+    if (err) {
+      console.warn("[wordlight] sign-in failed:", err, detail);
+      toast(AUTH_MESSAGES[err] ?? `Sign-in didn’t complete${detail ? `: ${detail}` : "."}`);
+    } else toast("You’re signed in. Your library is synced.");
     router.replace("/");
   }, [params, router, toast]);
 
@@ -94,6 +105,29 @@ export default function HomeScreen() {
             <small>Paste, record or upload</small>
           </span>
         </Link>
+
+        {!supabaseEnabled && process.env.NODE_ENV === "development" && (
+          <div className={s.notice} role="status">
+            <p>
+              <strong>Local mode.</strong> Supabase isn’t configured, so texts stay in this browser. Add the
+              NEXT_PUBLIC_SUPABASE_* values to .env.local and restart the dev server.
+            </p>
+          </div>
+        )}
+
+        {authError && (
+          <div className={s.notice} role="alert">
+            <p>
+              <strong>Couldn’t connect to your account.</strong> Texts are saved on this device only for now.
+              <br />
+              <small>
+                Supabase said: “{authError}”
+                {/anonymous/i.test(authError) &&
+                  " Turn on Authentication → Sign In / Providers → Allow anonymous sign-ins in Supabase, then reload."}
+              </small>
+            </p>
+          </div>
+        )}
 
         {guest && texts && texts.length > 0 && (
           <button type="button" className={s.guestBanner} onClick={() => setAccountOpen(true)}>
@@ -176,6 +210,10 @@ function TextTile({ t, onDelete }: { t: TextSummary; onDelete: () => void }) {
       </button>
       {menu && (
         <div className={s.tileMenu} role="menu">
+          <Link href={`/t/${t.id}/edit`} role="menuitem" className={s.menuItem} onClick={() => setMenu(false)}>
+            <Pencil size={18} />
+            Edit
+          </Link>
           <button
             type="button"
             role="menuitem"

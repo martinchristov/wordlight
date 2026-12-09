@@ -26,6 +26,8 @@ interface AppContextValue {
   store: Store;
   /** True when Supabase is configured and a session exists. */
   authEnabled: boolean;
+  /** Why a session couldn't be started (the app then falls back to local mode). */
+  authError: string | null;
   user: AppUser | null;
   /** Bumps whenever the signed-in user changes, so screens reload their data. */
   sessionVersion: number;
@@ -54,6 +56,7 @@ function toAppUser(u: User | null | undefined): AppUser | null {
 export default function AppProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(!supabaseEnabled);
   const [user, setUser] = useState<AppUser | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [store, setStore] = useState<Store>(localStore);
   const [sessionVersion, setSessionVersion] = useState(0);
   const [saved, setSaved] = useState<Record<string, SavedWord>>({});
@@ -64,7 +67,7 @@ export default function AppProvider({ children }: { children: ReactNode }) {
   const toast = useCallback((msg: string) => {
     setToastMsg(msg);
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToastMsg(""), 3600);
+    toastTimer.current = setTimeout(() => setToastMsg(""), Math.max(3600, msg.length * 70));
   }, []);
 
   // Language pair preference (per device).
@@ -107,11 +110,13 @@ export default function AppProvider({ children }: { children: ReactNode }) {
     };
 
     (async () => {
-      const { data } = await sb.auth.getSession();
+      const { data, error } = await sb.auth.getSession();
+      if (error) console.warn("[wordlight] Could not read the session:", error.message);
       if (data.session) return apply(data.session.user);
       const anon = await sb.auth.signInAnonymously();
       if (anon.error) {
         console.warn("[wordlight] Guest session unavailable, using local mode:", anon.error.message);
+        if (!cancelled) setAuthError(anon.error.message);
         return apply(null);
       }
       apply(anon.data.user);
@@ -183,6 +188,7 @@ export default function AppProvider({ children }: { children: ReactNode }) {
       ready,
       store,
       authEnabled: supabaseEnabled && store.kind === "supabase",
+      authError,
       user,
       sessionVersion,
       saved,
@@ -192,7 +198,7 @@ export default function AppProvider({ children }: { children: ReactNode }) {
       toast,
       signOut,
     }),
-    [ready, store, user, sessionVersion, saved, toggleSaved, prefs, setPrefs, toast, signOut],
+    [ready, store, user, authError, sessionVersion, saved, toggleSaved, prefs, setPrefs, toast, signOut],
   );
 
   return (

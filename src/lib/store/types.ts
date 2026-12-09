@@ -20,6 +20,8 @@ export interface NewText {
   native: string;
 }
 
+export type TextPatch = Partial<Pick<TextDoc, "study" | "native" | "title" | "body">>;
+
 export interface SavedWord {
   /** `${study}|${termNorm}`: one saved entry per term and language. */
   key: string;
@@ -43,7 +45,8 @@ export interface Store {
   listTexts(): Promise<TextSummary[]>;
   getText(id: string): Promise<TextDoc | null>;
   createText(t: NewText): Promise<TextDoc>;
-  updateText(id: string, patch: Partial<Pick<TextDoc, "study" | "native" | "title">>): Promise<void>;
+  /** Changing `body` also refreshes the excerpt and word count. */
+  updateText(id: string, patch: TextPatch): Promise<void>;
   touchText(id: string): Promise<void>;
   deleteText(id: string): Promise<void>;
   listSaved(): Promise<SavedWord[]>;

@@ -1,6 +1,6 @@
 "use client";
 
-import type { NewText, SavedWord, Store, TextDoc, TextSummary } from "./types";
+import type { NewText, SavedWord, Store, TextDoc, TextPatch, TextSummary } from "./types";
 import { countWords, deriveTitle } from "./text-meta";
 
 // Local mode: everything in localStorage. Used when Supabase isn't configured
@@ -67,10 +67,12 @@ export const localStore: Store = {
     return doc;
   },
 
-  async updateText(id, patch) {
+  async updateText(id, patch: TextPatch) {
+    const extra =
+      patch.body !== undefined ? { excerpt: patch.body.slice(0, 280), wordCount: countWords(patch.body) } : {};
     write(
       TEXTS,
-      read<TextDoc[]>(TEXTS, []).map((t) => (t.id === id ? { ...t, ...patch } : t)),
+      read<TextDoc[]>(TEXTS, []).map((t) => (t.id === id ? { ...t, ...patch, ...extra } : t)),
     );
   },
 
