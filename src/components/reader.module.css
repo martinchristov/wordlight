@@ -1084,3 +1084,86 @@
 .notice p {
   margin: 0;
 }
+
+/* ---- Sharing ----------------------------------------------------------------- */
+
+.tileShared {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+}
+
+.shareLink {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 50px;
+  padding: 0 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--muted);
+}
+
+.shareUrl {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font-size: 15px;
+  color: var(--ink);
+  outline: none;
+}
+
+.sharedBanner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--ink-2);
+  flex: none;
+}
+
+.sharedBanner strong {
+  display: block;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.sharedSave,
+.sharedOpen {
+  margin-left: auto;
+  flex: none;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.sharedSave {
+  border: 0;
+  background: var(--accent);
+  color: #fff;
+}
+
+.sharedOpen {
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--accent);
+}

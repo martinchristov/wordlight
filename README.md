@@ -56,6 +56,40 @@ What's where:
 - API routes reject requests without a session (guest sessions count) once Supabase is on,
   and share AI answers through `lookup_cache`.
 
+## Database migrations
+
+Schema changes live in `supabase/migrations/` as timestamped SQL files and are applied
+in order. **Apply migrations before deploying code that needs them.** Additive changes
+(new tables, columns, functions) are safe to run while the old code is still live.
+
+### One-time setup (Supabase CLI)
+
+```bash
+npx supabase login                               # opens the browser
+npx supabase link --project-ref dlrnfnytfpjhelctqial   # asks for the database password
+# The first two migrations were run by hand in the SQL editor; record them as applied:
+npx supabase migration repair --status applied 20261209120000 20261210090000
+npm run db:status                                # Local and Remote columns should match
+```
+
+The database password is in Supabase → Project Settings → Database (reset it there if unknown).
+
+### Day to day
+
+```bash
+npm run db:new -- add_reviews     # creates supabase/migrations/<timestamp>_add_reviews.sql
+# …write the SQL…
+npm run db:push                   # applies new migrations to the linked project
+git commit && git push            # then deploy
+```
+
+### Automatic (optional): Supabase GitHub integration
+
+Supabase → Project Settings → Integrations → GitHub → connect `martinchristov/wordlight`,
+Supabase directory `supabase`, production branch `main`, and enable deploying migrations.
+Every merge to `main` then applies new migration files. Vercel deploys from the same push,
+so keep migrations additive (add first, remove old columns in a later release).
+
 ## How it fits together
 
 ```

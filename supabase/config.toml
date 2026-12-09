@@ -1,0 +1,3 @@
+# Supabase CLI settings. The hosted project is connected with `supabase link`
+# (see README → Database migrations); everything else keeps the CLI defaults.
+project_id = "wordlight"

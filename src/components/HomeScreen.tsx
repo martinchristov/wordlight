@@ -8,7 +8,8 @@ import Header from "./Header";
 import AccountSheet from "./AccountSheet";
 import { supabaseEnabled } from "@/lib/supabase/config";
 import { useApp } from "./AppProvider";
-import { Dots, Pencil, Plus, Trash, UserIcon } from "./icons";
+import { Dots, LinkIcon, Pencil, Plus, ShareIcon, Trash, UserIcon } from "./icons";
+import ShareSheet from "./ShareSheet";
 import s from "./reader.module.css";
 
 const AUTH_MESSAGES: Record<string, string> = {
@@ -22,6 +23,7 @@ export default function HomeScreen() {
   const { ready, store, sessionVersion, saved, user, authEnabled, authError, toast } = useApp();
   const [texts, setTexts] = useState<TextSummary[] | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [sharing, setSharing] = useState<TextSummary | null>(null);
   const [googleExists, setGoogleExists] = useState(false);
 
   // Messages coming back from /auth/callback.
@@ -161,7 +163,13 @@ export default function HomeScreen() {
         ) : (
           <ul className={s.grid}>
             {texts.map((t) => (
-              <TextTile key={t.id} t={t} onDelete={() => remove(t)} />
+              <TextTile
+                key={t.id}
+                t={t}
+                canShare={store.canShare}
+                onShare={() => setSharing(t)}
+                onDelete={() => remove(t)}
+              />
             ))}
           </ul>
         )}
@@ -176,11 +184,27 @@ export default function HomeScreen() {
           }}
         />
       )}
+      {sharing && (
+        <ShareSheet
+          text={sharing}
+          onClose={() => setSharing(null)}
+          onChange={(slug) =>
+            setTexts((list) => list?.map((x) => (x.id === sharing.id ? { ...x, shareSlug: slug } : x)) ?? null)
+          }
+        />
+      )}
     </div>
   );
 }
 
-function TextTile({ t, onDelete }: { t: TextSummary; onDelete: () => void }) {
+interface TileProps {
+  t: TextSummary;
+  canShare: boolean;
+  onShare: () => void;
+  onDelete: () => void;
+}
+
+function TextTile({ t, canShare, onShare, onDelete }: TileProps) {
   const [menu, setMenu] = useState(false);
   const ref = useRef<HTMLLIElement>(null);
 
@@ -201,6 +225,11 @@ function TextTile({ t, onDelete }: { t: TextSummary; onDelete: () => void }) {
       <Link href={`/t/${t.id}`} className={s.tileLink}>
         <span className={s.tileLangs}>
           {t.study.toUpperCase()} → {t.native.toUpperCase()}
+          {t.shareSlug && (
+            <span className={s.tileShared} title="Shared by link">
+              <LinkIcon size={12} strokeWidth={2.4} /> Shared
+            </span>
+          )}
         </span>
         <span className={s.tileTitle} lang={t.study} dir="auto">
           {t.title}
@@ -228,6 +257,20 @@ function TextTile({ t, onDelete }: { t: TextSummary; onDelete: () => void }) {
             <Pencil size={18} />
             Edit
           </Link>
+          {canShare && (
+            <button
+              type="button"
+              role="menuitem"
+              className={s.menuItem}
+              onClick={() => {
+                setMenu(false);
+                onShare();
+              }}
+            >
+              <ShareIcon size={18} />
+              {t.shareSlug ? "Share link" : "Share"}
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"

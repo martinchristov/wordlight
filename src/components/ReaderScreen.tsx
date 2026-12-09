@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { findPhrases, lookup, translateSentence } from "@/lib/api";
 import { getLanguage, languageName } from "@/lib/languages";
@@ -91,7 +91,17 @@ function hash(str: string): number {
   return h;
 }
 
-function Reader({ doc }: { doc: TextDoc }) {
+interface ReaderProps {
+  doc: TextDoc;
+  /** Someone else's shared text: language changes aren't saved and saved words aren't linked to it. */
+  shared?: boolean;
+  /** Shown between the header and the text (e.g. "Save to my library"). */
+  banner?: ReactNode;
+  /** Replaces the default header button (Edit). */
+  headerRight?: ReactNode;
+}
+
+export function Reader({ doc, shared = false, banner, headerRight }: ReaderProps) {
   const router = useRouter();
   const { store, saved, toggleSaved, toast } = useApp();
   const [study, setStudy] = useState(doc.study);
@@ -168,9 +178,11 @@ function Reader({ doc }: { doc: TextDoc }) {
     setStudy(nextStudy);
     setNative(nextNative);
     if (nextStudy !== study) setPhrasesLoading(true);
-    store.updateText(doc.id, { study: nextStudy, native: nextNative }).catch(() => {
-      toast("Couldn’t save the language change.");
-    });
+    if (!shared) {
+      store.updateText(doc.id, { study: nextStudy, native: nextNative }).catch(() => {
+        toast("Couldn’t save the language change.");
+      });
+    }
     if (sel && sheet !== "closed") load(sel, nextStudy, nextNative);
   }
 
@@ -252,17 +264,22 @@ function Reader({ doc }: { doc: TextDoc }) {
         onBack={() => router.push("/")}
         backLabel="Back to your texts"
         right={
-          <button
-            type="button"
-            className={`${s.circleBtn} ${s.accountBtn}`}
-            aria-label="Edit text"
-            onClick={() => router.push(`/t/${doc.id}/edit`)}
-          >
-            <Pencil size={18} />
-          </button>
+          headerRight ??
+          (shared ? null : (
+            <button
+              type="button"
+              className={`${s.circleBtn} ${s.accountBtn}`}
+              aria-label="Edit text"
+              onClick={() => router.push(`/t/${doc.id}/edit`)}
+            >
+              <Pencil size={18} />
+            </button>
+          ))
         }
         langs={{ study, native, onChange: changeLanguages }}
       />
+
+      {banner}
 
       <ReadingView
         paras={paras}
@@ -356,7 +373,7 @@ function Reader({ doc }: { doc: TextDoc }) {
                     sentence: ctx?.sentence ?? "",
                     study,
                     native,
-                    textId: doc.id,
+                    textId: shared ? null : doc.id,
                   })
                 }
               >

@@ -2,12 +2,23 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { NewText, SavedWord, Store, TextDoc, TextPatch, TextSummary } from "./types";
-import { countWords, deriveTitle } from "./text-meta";
+import { countWords, deriveTitle, slugify } from "./text-meta";
+
+interface SharedRow {
+  slug: string;
+  title: string;
+  body: string;
+  study: string;
+  native: string;
+  word_count: number;
+  own_id: string | null;
+}
 
 // Supabase store: talks to Postgres directly from the browser. Row-level security
 // (supabase/migrations) guarantees each user only reads and writes their own rows.
 
-const SUMMARY_COLS = "id, title, excerpt, study, native, word_count, created_at, last_opened_at";
+const SUMMARY_COLS =
+  "id, title, excerpt, study, native, word_count, created_at, last_opened_at, share_slug, shared_from";
 
 interface TextRow {
   id: string;
@@ -18,6 +29,8 @@ interface TextRow {
   word_count: number;
   created_at: string;
   last_opened_at: string;
+  share_slug: string | null;
+  shared_from: string | null;
   body?: string;
 }
 
@@ -42,6 +55,8 @@ const toSummary = (r: TextRow): TextSummary => ({
   wordCount: r.word_count,
   createdAt: r.created_at,
   lastOpenedAt: r.last_opened_at,
+  shareSlug: r.share_slug,
+  sharedFrom: r.shared_from,
 });
 
 const toWord = (r: WordRow): SavedWord => ({
@@ -65,6 +80,7 @@ function check<T>(res: { data: T; error: { message: string } | null }): T {
 export function supabaseStore(sb: SupabaseClient): Store {
   return {
     kind: "supabase",
+    canShare: true,
 
     async listTexts() {
       const rows = check(
@@ -78,11 +94,18 @@ export function supabaseStore(sb: SupabaseClient): Store {
       return row ? { ...toSummary(row as TextRow), body: (row as TextRow).body ?? "" } : null;
     },
 
-    async createText({ body, study, native }: NewText) {
+    async createText({ body, study, native, title, sharedFrom }: NewText) {
       const row = check(
         await sb
           .from("texts")
-          .insert({ title: deriveTitle(body), body, study, native, word_count: countWords(body) })
+          .insert({
+            title: (title?.trim() || deriveTitle(body)).slice(0, 200),
+            body,
+            study,
+            native,
+            word_count: countWords(body),
+            shared_from: sharedFrom ?? null,
+          })
           .select(`${SUMMARY_COLS}, body`)
           .single(),
       ) as TextRow;
@@ -102,6 +125,38 @@ export function supabaseStore(sb: SupabaseClient): Store {
 
     async deleteText(id) {
       check(await sb.from("texts").delete().eq("id", id));
+    },
+
+    async shareText(id, title) {
+      const slug = check(await sb.rpc("share_text", { p_text_id: id, p_base: slugify(title) }));
+      return slug as string;
+    },
+
+    async unshareText(id) {
+      check(await sb.from("texts").update({ share_slug: null, shared_at: null }).eq("id", id));
+    },
+
+    async getShared(slug) {
+      const rows = check(await sb.rpc("get_shared_text", { p_slug: slug }));
+      const r = (rows as SharedRow[] | null)?.[0];
+      return r
+        ? {
+            slug: r.slug,
+            title: r.title,
+            body: r.body,
+            study: r.study,
+            native: r.native,
+            wordCount: r.word_count,
+            ownId: r.own_id,
+          }
+        : null;
+    },
+
+    async findCopy(slug) {
+      const row = check(
+        await sb.from("texts").select("id").eq("shared_from", slug).limit(1).maybeSingle(),
+      ) as { id: string } | null;
+      return row?.id ?? null;
     },
 
     async listSaved() {

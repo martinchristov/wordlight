@@ -14,8 +14,22 @@ type Status =
   | { kind: "googleExists" }
   | { kind: "error"; message: string };
 
-function callbackUrl() {
-  return `${window.location.origin}/auth/callback`;
+function callbackUrl(returnTo?: string) {
+  const url = new URL("/auth/callback", window.location.origin);
+  if (returnTo) url.searchParams.set("next", returnTo);
+  return url.toString();
+}
+
+interface Props {
+  onClose: () => void;
+  /** Replaces the default guest intro text. */
+  intro?: string;
+  /** Where to land after signing in (same-site path). Defaults to home. */
+  returnTo?: string;
+  /** Extra option for guests, e.g. "Save without an account". */
+  guestAction?: { label: string; onClick: () => void };
+  /** Linking Google to this guest failed because that Google account already has a library. */
+  googleExists?: boolean;
 }
 
 /**
@@ -26,14 +40,7 @@ function callbackUrl() {
  * or Google account is already registered, the user signs in to that account
  * instead, and texts made as a guest on this device stay with the guest.
  */
-export default function AccountSheet({
-  onClose,
-  googleExists = false,
-}: {
-  onClose: () => void;
-  /** Linking Google to this guest failed because that Google account already has a library. */
-  googleExists?: boolean;
-}) {
+export default function AccountSheet({ onClose, intro, returnTo, guestAction, googleExists = false }: Props) {
   const { user, signOut } = useApp();
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<Status>(googleExists ? { kind: "googleExists" } : { kind: "idle" });
@@ -59,7 +66,7 @@ export default function AccountSheet({
     setStatus({ kind: "busy" });
     if (guest) {
       // Attach the email to the current guest account (confirmation link follows).
-      const { error } = await sb.auth.updateUser({ email: addr }, { emailRedirectTo: callbackUrl() });
+      const { error } = await sb.auth.updateUser({ email: addr }, { emailRedirectTo: callbackUrl(returnTo) });
       if (error?.code === "email_exists") return setStatus({ kind: "exists", email: addr });
       if (error) return setStatus({ kind: "error", message: error.message });
       return setStatus({ kind: "sent", email: addr });
@@ -72,7 +79,7 @@ export default function AccountSheet({
     setStatus({ kind: "busy" });
     const { error } = await sb.auth.signInWithOtp({
       email: addr,
-      options: { emailRedirectTo: callbackUrl(), shouldCreateUser: false },
+      options: { emailRedirectTo: callbackUrl(returnTo), shouldCreateUser: false },
     });
     setStatus(error ? { kind: "error", message: error.message } : { kind: "sent", email: addr });
   }
@@ -80,7 +87,7 @@ export default function AccountSheet({
   async function withGoogle() {
     if (!sb) return;
     setStatus({ kind: "busy" });
-    const opts = { provider: "google" as const, options: { redirectTo: callbackUrl() } };
+    const opts = { provider: "google" as const, options: { redirectTo: callbackUrl(returnTo) } };
     // Guests: link Google to the current account. Errors (e.g. that Google account
     // already has a library) come back through /auth/callback.
     const { error } = guest ? await sb.auth.linkIdentity(opts) : await sb.auth.signInWithOAuth(opts);
@@ -97,7 +104,7 @@ export default function AccountSheet({
 
   async function googleSignInInstead() {
     if (!sb) return;
-    await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: callbackUrl() } });
+    await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: callbackUrl(returnTo) } });
   }
 
   const busy = status.kind === "busy";
@@ -150,8 +157,8 @@ export default function AccountSheet({
         {(guest || !user) && status.kind !== "sent" && (
           <div className={s.stack} style={{ gap: 14 }}>
             <p className={s.gloss}>
-              You’re using Wordlight as a guest. Sign in to keep your texts and saved words, and to use them on
-              other devices.
+              {intro ??
+                "You’re using Wordlight as a guest. Sign in to keep your texts and saved words, and to use them on other devices."}
             </p>
 
             <button type="button" className={s.googleBtn} onClick={withGoogle} disabled={busy}>
@@ -182,6 +189,12 @@ export default function AccountSheet({
                 <Mail size={18} /> {busy ? "Sending…" : "Email me a sign-in link"}
               </button>
             </form>
+
+            {guestAction && (
+              <button type="button" className={s.linkBtn} style={{ alignSelf: "center" }} onClick={guestAction.onClick}>
+                {guestAction.label}
+              </button>
+            )}
 
             {status.kind === "exists" && (
               <div className={s.notice} role="alert">

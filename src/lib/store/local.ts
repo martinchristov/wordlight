@@ -35,10 +35,13 @@ const summary = (t: TextDoc): TextSummary => ({
   wordCount: t.wordCount,
   createdAt: t.createdAt,
   lastOpenedAt: t.lastOpenedAt,
+  shareSlug: t.shareSlug ?? null,
+  sharedFrom: t.sharedFrom ?? null,
 });
 
 export const localStore: Store = {
   kind: "local",
+  canShare: false,
 
   async listTexts() {
     return read<TextDoc[]>(TEXTS, [])
@@ -50,11 +53,11 @@ export const localStore: Store = {
     return read<TextDoc[]>(TEXTS, []).find((t) => t.id === id) ?? null;
   },
 
-  async createText({ body, study, native }: NewText) {
+  async createText({ body, study, native, title, sharedFrom }: NewText) {
     const now = new Date().toISOString();
     const doc: TextDoc = {
       id: crypto.randomUUID(),
-      title: deriveTitle(body),
+      title: title?.trim() || deriveTitle(body),
       body,
       excerpt: body.slice(0, 280),
       study,
@@ -62,6 +65,8 @@ export const localStore: Store = {
       wordCount: countWords(body),
       createdAt: now,
       lastOpenedAt: now,
+      shareSlug: null,
+      sharedFrom: sharedFrom ?? null,
     };
     write(TEXTS, [doc, ...read<TextDoc[]>(TEXTS, [])]);
     return doc;
@@ -93,6 +98,20 @@ export const localStore: Store = {
       SAVED,
       read<SavedWord[]>(SAVED, []).map((w) => (w.textId === id ? { ...w, textId: null } : w)),
     );
+  },
+
+  async shareText() {
+    throw new Error("Sharing needs an account.");
+  },
+
+  async unshareText() {},
+
+  async getShared() {
+    return null;
+  },
+
+  async findCopy(slug) {
+    return read<TextDoc[]>(TEXTS, []).find((t) => t.sharedFrom === slug)?.id ?? null;
   },
 
   async listSaved() {
